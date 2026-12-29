@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0}</style>
+<title>Vendor order tracker</title>
+<meta name="claude:search" content="A simple order tracker for food vendors. Add a customer's order and price in naira, mark it paid, and see money collected and still owed. A phone-friendly starter app, like a digital order book.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* one column: totals, add form, order list */
+:root{--bg:#f3f7f4;--card:#fff;--fg:#16251d;--muted:#56695e;--accent:#0b6b43;--on:#fff;--line:#cfdcd4;--owe:#a43b14}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101814;--card:#19241e;--fg:#e8f1eb;--muted:#a3b7ab;--accent:#5fd39c;--on:#0b1a12;--line:#2f4238;--owe:#ff9d73;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101814;--card:#19241e;--fg:#e8f1eb;--muted:#a3b7ab;--accent:#5fd39c;--on:#0b1a12;--line:#2f4238;--owe:#ff9d73;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:1.5rem;margin:0 0 12px}
+.totals{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.box,form,li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.box b{display:block;font-size:1.35rem;font-variant-numeric:tabular-nums}
+small,.muted{color:var(--muted)}
+.owe{color:var(--owe)}
+form{display:grid;gap:8px;margin:12px 0}
+input,textarea,button{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);min-width:0}
+button{cursor:pointer}
+.main{background:var(--accent);color:var(--on);border:0;font-weight:600}
+ul{list-style:none;padding:0;display:grid;gap:8px}
+li{display:grid;gap:8px;overflow-wrap:anywhere}
+.row{display:flex;justify-content:space-between;gap:8px}
+.row>*{min-width:0}
+a{color:var(--accent);font-weight:600}
+</style>
+<main>
+<h1>Order tracker</h1>
+<div class="totals">
+<div class="box"><small>Paid</small><b id="paid">₦0</b></div>
+<div class="box"><small>Still owed</small><b id="owed" class="owe">₦0</b></div>
+</div>
+<form id="ai">
+<strong>Smart order reader</strong>
+<textarea id="menu" rows="3" placeholder="Your menu, e.g. Jollof rice 1500, Chicken 1000" aria-label="Your menu" required></textarea>
+<textarea id="msg" rows="3" placeholder="Paste the customer's WhatsApp message" aria-label="Customer message" required></textarea>
+<input id="pw" type="password" placeholder="App password" aria-label="App password" required>
+<button class="main">Read order</button>
+<p id="status" role="status" class="muted"></p>
+<textarea id="reply" rows="3" aria-label="Suggested reply" hidden></textarea>
+<a id="sendreply" target="_blank" rel="noopener" hidden>Send reply on WhatsApp</a>
+</form>
+<form id="f">
+<input id="name" placeholder="Customer name" required aria-label="Customer name">
+<input id="item" placeholder="Order, e.g. 2 plates jollof rice" required aria-label="Order">
+<input id="price" type="number" min="1" placeholder="Total price (₦)" required aria-label="Total price in naira">
+<button class="main">Add order</button>
+</form>
+<p id="empty" class="muted">No orders yet. Add the first one above.</p>
+<ul id="list"></ul>
+<p><small>Orders are saved only in this browser on this device. Keep your own record too.</small></p>
+</main>
+<script>
+const $=id=>document.getElementById(id), KEY='orders';
+let orders=[];
+try{orders=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const money=n=>'₦'+n.toLocaleString('en-NG');
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function render(){
+  try{localStorage.setItem(KEY,JSON.stringify(orders))}catch(e){}
+  const sum=p=>orders.filter(o=>o.paid===p).reduce((s,o)=>s+o.price,0);
+  $('paid').textContent=money(sum(true));$('owed').textContent=money(sum(false));
+  $('empty').hidden=orders.length>0;
+  $('list').replaceChildren(...orders.map((o,i)=>{
+    const li=el('li',''),top=el('div','','row'),btns=el('div','','row');
+    top.append(el('strong',o.name),el('span',money(o.price)));
+    const pay=el('button',o.paid?'Paid ✓ (undo)':'Mark paid',o.paid?'':'main');
+    pay.onclick=()=>{o.paid=!o.paid;render()};
+    const del=el('button','Delete');
+    del.onclick=()=>{if(del.textContent==='Delete'){del.textContent='Tap again to delete';return}orders.splice(i,1);render()};
+    const wa=el('a','Send on WhatsApp');
+    wa.href='https://wa.me/?text='+encodeURIComponent(`Hello ${o.name}, your order: ${o.item}. Total: ${money(o.price)}. ${o.paid?'Paid, thank you!':'Payment pending.'}`);
+    wa.target='_blank';wa.rel='noopener';
+    btns.append(pay,del);
+    li.append(top,el('span',o.item,'muted'),btns,wa);
+    return li;
+  }));
+}
+$('f').onsubmit=e=>{e.preventDefault();
+  orders.unshift({name:$('name').value.trim(),item:$('item').value.trim(),price:Number($('price').value),paid:false});
+  e.target.reset();render()};
+try{$('menu').value=localStorage.getItem('menu')||''}catch(e){}
+const link=()=>$('sendreply').href='https://wa.me/?text='+encodeURIComponent($('reply').value);
+$('reply').oninput=link;
+$('ai').onsubmit=async e=>{e.preventDefault();
+  const b=e.submitter;b.disabled=true;$('status').textContent='Reading…';
+  $('reply').hidden=$('sendreply').hidden=true;
+  try{localStorage.setItem('menu',$('menu').value)}catch(e){}
+  try{
+    const r=await fetch('/api/order',{method:'POST',body:JSON.stringify({password:$('pw').value,menu:$('menu').value,message:$('msg').value})});
+    const d=await r.json();if(!r.ok)throw new Error(d.error);
+    $('name').value=d.name;$('item').value=d.item;$('price').value=d.price||'';
+    $('reply').value=d.reply;link();$('reply').hidden=$('sendreply').hidden=false;
+    $('status').textContent='Check the order and price below, then tap Add order.';
+  }catch(err){$('status').textContent=err.message}
+  b.disabled=false};
+render();
+</script>
